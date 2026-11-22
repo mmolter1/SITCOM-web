@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SITCOM</title>
+<style>
+  :root { --bg:#f4f5f8; --card:#fff; --ink:#1c2230; --mute:#6b7385; --accent:#2f5bea; --ok:#1f9d55; --line:#dfe3ec; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 "Segoe UI",system-ui,sans-serif; }
+  header { padding:20px 32px; background:#101828; color:#fff; display:flex; align-items:center; justify-content:space-between; }
+  header h1 { margin:0; font-size:20px; font-weight:600; }
+  header span { color:#9aa4b8; font-size:13px; }
+  main { display:grid; grid-template-columns:minmax(420px,560px) 1fr; gap:24px; padding:24px 32px; max-width:1500px; margin:auto; }
+  @media (max-width:1000px){ main{grid-template-columns:1fr;} }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px 20px; margin-bottom:20px; }
+  .card h2 { margin:0 0 12px; font-size:16px; display:flex; align-items:center; gap:10px; }
+  .badge { width:24px; height:24px; border-radius:50%; background:var(--line); color:var(--mute); font-size:13px; display:grid; place-items:center; }
+  .done .badge { background:var(--ok); color:#fff; }
+  .active .badge { background:var(--accent); color:#fff; }
+  .row { display:flex; gap:12px; align-items:center; margin-bottom:10px; }
+  .row label { color:var(--mute); min-width:110px; }
+  select { padding:6px 8px; border:1px solid var(--line); border-radius:6px; font-size:15px; background:#fff; }
+  input[type=number] { width:80px; padding:6px 8px; border:1px solid var(--line); border-radius:6px; font-size:15px; }
+  fieldset { border:1px solid var(--line); border-radius:8px; margin:0 0 14px; padding:8px 12px 12px; }
+  legend { font-size:13px; font-weight:600; color:var(--mute); padding:0 6px; }
+  .vec { display:flex; flex-wrap:wrap; gap:6px; }
+  .vec label { display:flex; flex-direction:column; font-size:11px; color:var(--mute); text-align:center; }
+  .vec input, .mx input { width:58px; padding:4px 5px; font-size:13px; text-align:center; }
+  fieldset { min-width:0; }
+  .vec input.name { width:84px; }
+  .mx { overflow-x:auto; max-width:100%; padding-bottom:4px; }
+  .mx input[type=number] { -moz-appearance:textfield; appearance:textfield; }
+  .mx input::-webkit-outer-spin-button, .mx input::-webkit-inner-spin-button { -webkit-appearance:none; margin:0; }
+  .mx table { width:auto; }
+  .mx th, .mx td { border:0; padding:2px; text-align:center; font-size:11px; font-weight:500; color:var(--mute); }
+  .mx input { width:50px; }
+  .mx input:disabled { background:#eef0f5; color:var(--mute); border-color:transparent; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
+  .chips label { display:flex; align-items:center; gap:6px; padding:5px 12px; border:1px solid var(--line); border-radius:99px; cursor:pointer; font-size:13px; }
+  .chips label:has(input:checked) { background:#eaf0ff; border-color:var(--accent); color:var(--accent); }
+  .cfgimg { width:100%; border:1px solid var(--line); border-radius:6px; display:block; }
+  .hint { font-size:12px; color:var(--mute); margin:0 0 6px; }
+  button { background:var(--accent); color:#fff; border:0; border-radius:8px; padding:11px 22px; font-size:15px; font-weight:600; cursor:pointer; width:100%; }
+  button:disabled { opacity:.55; cursor:default; }
+  .ghost { background:transparent; color:var(--mute); border:1px solid var(--line); margin-top:8px; font-weight:500; }
+  .stage { display:none; }
+  .stage.show { display:block; animation:fade .5s ease; }
+  @keyframes fade { from{opacity:0; transform:translateY(8px);} to{opacity:1; transform:none;} }
+  .bar { height:6px; background:var(--line); border-radius:3px; overflow:hidden; margin:10px 0 4px; }
+  .bar i { display:block; height:100%; width:0; background:var(--accent); }
+  .status { color:var(--mute); font-size:13px; min-height:20px; }
+  table { border-collapse:collapse; width:100%; }
+  th,td { padding:9px 14px; text-align:center; border-bottom:1px solid var(--line); }
+  th { border-top:2px solid var(--ink); border-bottom:2px solid var(--ink); font-weight:600; }
+  tbody tr:last-child td { border-bottom:2px solid var(--ink); }
+  td:first-child, th:first-child { text-align:left; }
+  .imgbox img { width:100%; border:1px solid var(--line); border-radius:6px; display:block; }
+  .ph { display:none; border:2px dashed var(--line); border-radius:8px; padding:70px 20px; text-align:center; color:var(--mute); }
+  .pill { display:inline-block; background:#eaf0ff; color:var(--accent); border-radius:99px; padding:2px 10px; font-size:12px; margin-left:6px; }
+  .plots { display:grid; grid-template-columns:1fr 1fr; gap:20px; margin-top:20px; }
+  @media (max-width:900px){ .plots{grid-template-columns:1fr;} }
+  .plots figure { margin:0; }
+  .plots figcaption { font-weight:600; margin-bottom:6px; }
+  .cols { display:grid; grid-template-columns:1.4fr 1fr; gap:20px; }
+  @media (max-width:1200px){ .cols{grid-template-columns:1fr;} }
+</style>
+</head>
+<body>
+<header>
+  <h1>SITCOM</h1>
+  <span>Demo</span>
+</header>
+<main>
+  <section>
+    <div class="card">
+      <h2>Input Configuration</h2>
+      <form id="form" onsubmit="return false">
+        <div class="row">
+          <label for="count">Chiplet count</label>
+          <input id="count" type="number" min="1" max="10" value="8">
+        </div>
+        <div class="row">
+          <label for="iftype">Interface type</label>
+          <select id="iftype">
+            <option>UCIe x16</option>
+            <option selected>UCIe x32</option>
+            <option>UCIe x64</option>
+          </select>
+        </div>
+        <fieldset><legend>Available configurations</legend>
+          <p class="hint">Select the stackup configurations the tool may use.</p>
+          <div class="chips" id="configs">
+            <label><input type="checkbox" value="1" checked>Config 1</label>
+            <label><input type="checkbox" value="2" checked>Config 2</label>
+            <label><input type="checkbox" value="3" checked>Config 3</label>
+            <label><input type="checkbox" value="4" checked>Config 4</label>
+          </div>
+          <img class="cfgimg" src="available%20configuration.png" alt="Available stackup configurations"
+               onerror="this.style.display='none';this.nextElementSibling.style.display='block'">
+          <div class="ph" style="padding:30px 10px">Put the configurations image at <b>available configuration.png</b></div>
+        </fieldset>
+        <div class="row">
+          <label for="maxtemp">Max temp (°C)</label>
+          <input id="maxtemp" type="number" value="90">
+        </div>
+        <fieldset><legend>Chiplet names</legend><div class="vec" id="names"></div></fieldset>
+        <fieldset><legend>Widths (mm)</legend><div class="vec" id="widths"></div></fieldset>
+        <fieldset><legend>Heights (mm)</legend><div class="vec" id="heights"></div></fieldset>
+        <fieldset><legend>Powers (W)</legend><div class="vec" id="powers"></div></fieldset>
+        <fieldset><legend>Connections (number of data wires)</legend>
+          <div class="mx" id="conn"></div>
+        </fieldset>
+        <fieldset><legend>UCIe interface speed (Gbps)</legend>
+          <div class="mx" id="speed"></div>
+        </fieldset>
+        <fieldset><legend>Placement run</legend>
+          <div class="row">
+            <label for="method">Method</label>
+            <select id="method">
+              <option value="both" selected>MILP + Bayesian optimization</option>
+              <option value="milp">MILP only (fast)</option>
+              <option value="bo">Bayesian optimization only</option>
+            </select>
+          </div>
+          <div class="row">
+            <label for="iters">BO iterations</label>
+            <input id="iters" type="number" min="1" max="200" value="30">
+            <span class="hint" style="margin:0">each iteration runs a thermal simulation</span>
+          </div>
+          <div class="row">
+            <label for="ninit">Random initial samples</label>
+            <input id="ninit" type="number" min="2" max="30" value="10">
+            <span class="hint" style="margin:0">random placements evaluated before BO starts</span>
+          </div>
+          <div class="row">
+            <label for="apikey">Access key</label>
+            <input id="apikey" type="password" style="width:200px;padding:6px 8px;border:1px solid var(--line);border-radius:6px" autocomplete="off">
+          </div>
+        </fieldset>
+      </form>
+      <div id="err" class="hint" style="color:#c0392b;margin-bottom:8px"></div>
+      <button id="run">Run Analysis</button>
+      <button id="reset" class="ghost">Reset</button>
+    </div>
+  </section>
+
+  <section>
+    <div class="card stage" id="s1">
+      <h2><span class="badge">1</span>Maximum channel reach extraction <span class="pill" id="s1temp"></span></h2>
+      <div class="bar"><i></i></div><div class="status"></div>
+      <div class="out" hidden>
+        <table>
+          <thead><tr><th>Temperature</th><th>8 Gbps</th><th>16 Gbps</th><th>24 Gbps</th></tr></thead>
+          <tbody id="reachBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card stage" id="s2">
+      <h2><span class="badge">2</span>Placement Optimization</h2>
+      <div class="bar"><i></i></div><div class="status"></div>
+      <div class="out" hidden>
+        <div id="s2summary" class="hint"></div>
+        <div class="plots" id="s2plots"></div>
+      </div>
+    </div>
+
+    <div class="card stage" id="s3">
+      <h2><span class="badge">3</span>Cost Optimized UCIe Interconnect <span class="pill">pre-computed example</span></h2>
+      <div class="bar"><i></i></div><div class="status"></div>
+      <div class="out" hidden>
+        <div class="cols">
+          <div class="imgbox">
+            <img src="stackup.png" alt="Channel stackup" onerror="this.style.display='none';this.nextElementSibling.style.display='block'">
+            <div class="ph">Put your stackup image at <b>stackup.png</b> next to demo.html</div>
+          </div>
+          <table>
+            <thead><tr><th>Dimension</th><th>Value</th></tr></thead>
+            <tbody id="dimBody"></tbody>
+          </table>
+        </div>
+        <div class="plots">
+          <figure class="imgbox">
+            <figcaption>Loss</figcaption>
+            <img src="loss.png" alt="Loss" onerror="this.style.display='none';this.nextElementSibling.style.display='block'">
+            <div class="ph">Put the loss plot at <b>loss.png</b> next to the HTML file</div>
+          </figure>
+          <figure class="imgbox">
+            <figcaption>Crosstalk</figcaption>
+            <img src="xtalk.png" alt="Crosstalk" onerror="this.style.display='none';this.nextElementSibling.style.display='block'">
+            <div class="ph">Put the crosstalk plot at <b>xtalk.png</b> next to the HTML file</div>
+          </figure>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+// ---- EDIT THESE for the demo -------------------------------------------
+// URL of the deployed Modal API (printed by `modal deploy modal_app.py`, ends in .modal.run)
+const API = "https://michael-molter3--sitcom-dieplacement-api.us-east.modal.run";
+// Stage 3 (interconnect synthesis) is not wired to code yet: static example values.
+const DIMENSIONS = [
+  ["Configuration",                "Configuration 3"],
+  ["Line Width (L)",               "3.51 µm"],
+  ["Conductor Height (C<sub>H</sub>)", "1.05 µm"],
+  ["Line Spacing (S)",             "4.69 µm"],
+  ["Dielectric Height (D<sub>H</sub>)", "1.79 µm"],
+];
+// Stage 3 is still simulated: fake progress duration (ms)
+const T3 = 4000;
+const POLL_MS = 3000;
+// -------------------------------------------------------------------------
+
+// Default inputs (8 chiplets). Only the upper triangle of the matrices is used.
+const DEFAULTS = {
+  names:   ['CPU0', 'CPU1', 'CPU2', 'CPU3', 'DRAM1', 'DRAM2', 'DRAM3', 'DRAM4'],
+  widths:  [8.25, 8.25, 8.25, 8.25, 8.75, 8.75, 8.75, 8.75],
+  heights: [9, 9, 9, 9, 8.75, 8.75, 8.75, 8.75],
+  powers:  [120, 120, 120, 120, 20, 20, 20, 20],
+  conn: [
+    [0,    256,  0,    256,  1024, 0,    0,    0],
+    [256,  0,    256,  0,    0,    1024, 0,    0],
+    [0,    256,  0,    256,  0,    0,    1024, 0],
+    [256,  0,    256,  0,    0,    0,    0,    1024],
+    [1024, 0,    0,    0,    0,    0,    0,    0],
+    [0,    1024, 0,    0,    0,    0,    0,    0],
+    [0,    0,    1024, 0,    0,    0,    0,    0],
+    [0,    0,    0,    1024, 0,    0,    0,    0]],
+  speed: [
+    [0,  24, 0,  24, 8, 0, 0, 0],
+    [24, 0,  24, 0,  0, 8, 0, 0],
+    [0,  24, 0,  24, 0, 0, 8, 0],
+    [24, 0,  24, 0,  0, 0, 0, 8],
+    [8,  0,  0,  0,  0, 0, 0, 0],
+    [0,  8,  0,  0,  0, 0, 0, 0],
+    [0,  0,  8,  0,  0, 0, 0, 0],
+    [0,  0,  0,  8,  0, 0, 0, 0]],
+};
+
+const $ = s => document.querySelector(s);
+const runBtn = $('#run');
+let state;
+
+function freshState() {
+  state = JSON.parse(JSON.stringify(DEFAULTS));
+}
+
+const VECS = ['widths', 'heights', 'powers'];
+const MATS = ['conn', 'speed'];
+
+function renderForm() {
+  const n = Math.max(1, Math.min(10, parseInt($('#count').value) || 1));
+  for (const k of VECS) {
+    $('#' + k).innerHTML = Array.from({length: n}, (_, i) =>
+      `<label>C${i + 1}<input type="number" step="any" data-v="${k}" data-i="${i}" value="${state[k][i] ?? ''}"></label>`).join('');
+  }
+  $('#names').innerHTML = Array.from({length: n}, (_, i) =>
+    `<label>C${i + 1}<input class="name" type="text" data-t="names" data-i="${i}" value="${state.names[i] ?? ''}"></label>`).join('');
+  for (const k of MATS) {
+    let h = '<table><tr><th></th>' + Array.from({length: n}, (_, j) => `<th>C${j + 1}</th>`).join('') + '</tr>';
+    for (let i = 0; i < n; i++) {
+      h += `<tr><th>C${i + 1}</th>`;
+      for (let j = 0; j < n; j++) {
+        if (i === j) h += `<td><input disabled value="0"></td>`;
+        else if (i < j) h += `<td><input type="number" step="any" data-m="${k}" data-i="${i}" data-j="${j}" value="${state[k][i]?.[j] ?? 0}"></td>`;
+        else h += `<td><input disabled data-mirror="${k}-${j}-${i}" value="${state[k][j]?.[i] ?? 0}"></td>`;
+      }
+      h += '</tr>';
+    }
+    $('#' + k).innerHTML = h + '</table>';
+  }
+}
+
+$('#count').addEventListener('change', renderForm);
+$('#form').addEventListener('input', e => {
+  const t = e.target, d = t.dataset;
+  if (d.t) state.names[+d.i] = t.value;
+  else if (d.v) state[d.v][+d.i] = t.value === '' ? '' : parseFloat(t.value);
+  else if (d.m) {
+    const i = +d.i, j = +d.j, v = t.value === '' ? 0 : parseFloat(t.value);
+    while (state[d.m].length <= j) state[d.m].push([]);
+    state[d.m][i][j] = v;
+    const mirror = document.querySelector(`[data-mirror="${d.m}-${i}-${j}"]`);
+    if (mirror) mirror.value = v;
+  }
+});
+
+freshState();
+renderForm();
+
+// ---- API helpers ----------------------------------------------------------
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const authHeaders = () => ({ 'X-API-Key': $('#apikey').value });
+
+async function api(path, opts = {}) {
+  const r = await fetch(API + path, {
+    ...opts, headers: { 'Content-Type': 'application/json', ...authHeaders() } });
+  if (!r.ok) {
+    let msg = 'HTTP ' + r.status;
+    try { const j = await r.json(); msg = typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail); } catch {}
+    throw new Error(msg);
+  }
+  return r.json();
+}
+
+async function imageURL(jobId, name) {   // <img> can't send headers, so fetch as a blob
+  const r = await fetch(`${API}/jobs/${jobId}/files/${name}`, { headers: authHeaders() });
+  if (!r.ok) throw new Error('could not load ' + name);
+  return URL.createObjectURL(await r.blob());
+}
+
+function payload() {
+  const n = Math.max(1, Math.min(10, parseInt($('#count').value) || 1));
+  const cut = a => a.slice(0, n);
+  return { count: n, maxtemp: parseFloat($('#maxtemp').value) || 90,
+           names: cut(state.names), widths: cut(state.widths), heights: cut(state.heights),
+           powers: cut(state.powers), conn: state.conn, speed: state.speed };
+}
+
+// ---- stage helpers --------------------------------------------------------
+function stageStart(sel, msg) {
+  const el = $(sel);
+  el.classList.add('show', 'active');
+  el.querySelector('.bar').style.display = '';
+  el.querySelector('.status').textContent = msg || '';
+}
+function stageProgress(sel, p, msg) {
+  const el = $(sel);
+  el.querySelector('.bar i').style.width = (Math.max(0, Math.min(1, p)) * 100) + '%';
+  el.querySelector('.status').textContent = msg || '';
+}
+function stageDone(sel) {
+  const el = $(sel);
+  el.classList.replace('active', 'done');
+  el.querySelector('.bar').style.display = 'none';
+  el.querySelector('.status').textContent = '';
+  el.querySelector('.out').hidden = false;
+}
+
+async function addFigure(jobId, caption, file) {
+  const fig = document.createElement('figure');
+  fig.className = 'imgbox';
+  fig.innerHTML = '<figcaption></figcaption><img alt="">';
+  fig.querySelector('figcaption').textContent = caption;
+  $('#s2plots').appendChild(fig);
+  fig.querySelector('img').src = await imageURL(jobId, file);
+}
+
+function addSummary(text, warn) {
+  const d = document.createElement('div');
+  d.textContent = text;
+  if (warn) d.style.color = '#c0392b';
+  $('#s2summary').appendChild(d);
+  $('#s2').querySelector('.out').hidden = false;
+}
+
+async function renderMilp(m, jobId) {
+  if (m.error) return addSummary('MILP: ' + m.error, true);
+  addSummary(`MILP: bounding box ${m.bbox[0]} × ${m.bbox[1]} mm (area ${m.area} mm²), solved in ${m.seconds} s`);
+  await addFigure(jobId, 'MILP placement (min half-perimeter)', m.files.placement);
+}
+
+async function renderBo(b, jobId) {
+  const over = b.best_temp > b.max_temp_limit;
+  addSummary(`Bayesian optimization: best max temperature ${b.best_temp} °C ` +
+    `(limit ${b.max_temp_limit} °C${over ? ' - EXCEEDED' : ''}), interposer ${b.bbox[0]} × ${b.bbox[1]} mm, ` +
+    `${b.iters} iterations, ${Math.round(b.seconds)} s`, over);
+  if (b.milp_warm_start_error)
+    addSummary('Note: MILP warm start failed (' + b.milp_warm_start_error + '); a random start was used.', true);
+  await addFigure(jobId, 'BO placement (min temperature)', b.files.placement);
+  await addFigure(jobId, 'BO convergence', b.files.convergence);
+}
+
+function renderReach(r) {
+  $('#reachBody').innerHTML = `<tr><td>${r.max_temp}°C</td>` +
+    ['8', '16', '24'].map(k => `<td>${r.reach_mm[k].toFixed(1)} mm</td>`).join('') + '</tr>';
+}
+
+function animate(stage, ms, msgs) {
+  return new Promise(res => {
+    const el = $(stage), bar = el.querySelector('.bar i'), st = el.querySelector('.status');
+    el.classList.add('show', 'active');
+    const t0 = performance.now();
+    (function tick(now) {
+      const p = Math.min(1, (now - t0) / ms);
+      bar.style.width = (p * 100) + '%';
+      st.textContent = msgs[Math.min(msgs.length - 1, Math.floor(p * msgs.length))];
+      if (p < 1) return requestAnimationFrame(tick);
+      el.classList.replace('active', 'done');
+      el.querySelector('.bar').style.display = 'none';
+      st.textContent = '';
+      el.querySelector('.out').hidden = false;
+      res();
+    })(t0);
+  });
+}
+
+function clearAll() {
+  document.querySelectorAll('.stage').forEach(s => {
+    s.classList.remove('show', 'active', 'done');
+    s.querySelector('.out').hidden = true;
+    s.querySelector('.bar i').style.width = '0';
+    s.querySelector('.bar').style.display = '';
+  });
+}
+
+runBtn.onclick = async () => {
+  runBtn.disabled = true;
+  clearAll();
+  $('#err').textContent = '';
+  $('#s2plots').innerHTML = '';
+  $('#s2summary').innerHTML = '';
+  $('#s1temp').textContent = (parseFloat($('#maxtemp').value) || 90) + ' °C';
+  $('#dimBody').innerHTML = DIMENSIONS.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
+
+  const shown = { reach: false, s2: false, milp: false, bo: false };
+  try {
+    if (!$('#apikey').value) throw new Error('Enter the access key first.');
+    stageStart('#s1', 'Submitting job…');
+    const { job_id } = await api('/jobs', { method: 'POST', body: JSON.stringify({
+      state: payload(), method: $('#method').value, iters: parseInt($('#iters').value) || 30,
+      n_init: parseInt($('#ninit').value) || 10 }) });
+
+    let failures = 0, rec;
+    while (true) {
+      try { rec = await api('/jobs/' + job_id); failures = 0; }
+      catch (e) { if (++failures >= 4) throw e; await sleep(POLL_MS); continue; }
+      if (rec.status === 'error') throw new Error(rec.error || 'job failed');
+
+      if (rec.reach && !shown.reach) { renderReach(rec.reach); stageDone('#s1'); shown.reach = true; }
+      else if (!shown.reach) stageProgress('#s1', 0.5, 'Sweeping reach vs. data rate…');
+
+      if (['milp', 'bo', 'done'].includes(rec.stage) && !shown.s2) { stageStart('#s2', ''); shown.s2 = true; }
+      if (rec.milp && !shown.milp) { shown.milp = true; await renderMilp(rec.milp, job_id); }
+      if (rec.bo && !shown.bo) { shown.bo = true; await renderBo(rec.bo, job_id); }
+
+      if (rec.status === 'done') break;
+      if (shown.s2) {
+        if (rec.stage === 'bo' && rec.total_evals) {
+          stageProgress('#s2', rec.progress,
+            `Bayesian optimization (${rec.message}): ${rec.evals}/${rec.total_evals} thermal simulations, best ${rec.best_temp} °C so far`);
+        } else {
+          stageProgress('#s2', shown.milp ? 0.02 : 0.05, rec.stage === 'milp' ? 'Solving MILP placement…' : 'Starting optimizer…');
+        }
+      }
+      await sleep(POLL_MS);
+    }
+    stageDone('#s2');
+    await animate('#s3', T3, ['Determining process aware signal integrity compliant interconnect designs…', 'Optimizing interconnect cost…']);
+  } catch (e) {
+    $('#err').textContent = 'Error: ' + e.message;
+    document.querySelectorAll('.stage.active').forEach(s => s.classList.remove('active'));
+  } finally {
+    runBtn.disabled = false;
+  }
+};
+
+$('#reset').onclick = () => {
+  clearAll();
+  $('#count').value = 8;
+  $('#iftype').selectedIndex = 1;
+  document.querySelectorAll('#configs input').forEach(c => c.checked = true);
+  $('#maxtemp').value = 90;
+  freshState();
+  renderForm();
+  runBtn.disabled = false;
+};
+</script>
+</body>
+</html>
