@@ -123,6 +123,14 @@
             </select>
           </div>
           <div class="row">
+            <label for="boobj">BO objective</label>
+            <select id="boobj">
+              <option value="temperature" selected>Minimize temperature</option>
+              <option value="area_constrained">Minimize area (temperature ≤ max temp)</option>
+            </select>
+            <span class="hint" style="margin:0">constrained BO shrinks the interposer while staying under the temperature limit</span>
+          </div>
+          <div class="row">
             <label for="iters">BO iterations</label>
             <input id="iters" type="number" min="1" max="200" value="30">
             <span class="hint" style="margin:0">each iteration runs a thermal simulation</span>
@@ -363,14 +371,24 @@ async function renderMilp(m, jobId) {
 }
 
 async function renderBo(b, jobId) {
-  const over = b.best_temp > b.max_temp_limit;
-  addSummary(`Bayesian optimization: best max temperature ${b.best_temp} °C ` +
-    `(limit ${b.max_temp_limit} °C${over ? ' - EXCEEDED' : ''}), interposer ${b.bbox[0]} × ${b.bbox[1]} mm, ` +
-    `${b.iters} iterations, ${Math.round(b.seconds)} s`, over);
+  const constrained = b.objective === 'area_constrained';
+  if (constrained) {
+    addSummary(b.feasible
+      ? `Constrained BO: area ${b.best_area} mm² at ${b.best_temp} °C (limit ${b.max_temp_limit} °C), ` +
+        `interposer ${b.bbox[0]} × ${b.bbox[1]} mm, ${b.iters} iterations, ${Math.round(b.seconds)} s`
+      : `Constrained BO: no placement met the ${b.max_temp_limit} °C limit (coolest found ${b.best_temp} °C, ` +
+        `area ${b.best_area} mm²). Try more iterations or a higher limit.`, !b.feasible);
+  } else {
+    const over = b.best_temp > b.max_temp_limit;
+    addSummary(`Bayesian optimization: best max temperature ${b.best_temp} °C ` +
+      `(limit ${b.max_temp_limit} °C${over ? ' - EXCEEDED' : ''}), interposer ${b.bbox[0]} × ${b.bbox[1]} mm, ` +
+      `${b.iters} iterations, ${Math.round(b.seconds)} s`, over);
+  }
   if (b.milp_warm_start_error)
     addSummary('Note: MILP warm start failed (' + b.milp_warm_start_error + '); a random start was used.', true);
-  await addFigure(jobId, 'BO placement (min temperature)', b.files.placement);
-  await addFigure(jobId, 'BO convergence', b.files.convergence);
+  await addFigure(jobId, constrained ? 'Constrained BO placement (min area)' : 'BO placement (min temperature)',
+                  b.files.placement);
+  await addFigure(jobId, constrained ? 'Constrained BO convergence' : 'BO convergence', b.files.convergence);
 }
 
 function renderReach(r) {
@@ -421,7 +439,7 @@ runBtn.onclick = async () => {
     stageStart('#s1', 'Submitting job…');
     const { job_id } = await api('/jobs', { method: 'POST', body: JSON.stringify({
       state: payload(), method: $('#method').value, iters: parseInt($('#iters').value) || 30,
-      n_init: parseInt($('#ninit').value) || 10 }) });
+      n_init: parseInt($('#ninit').value) || 10, bo_objective: $('#boobj').value }) });
 
     let failures = 0, rec;
     while (true) {
@@ -439,8 +457,13 @@ runBtn.onclick = async () => {
       if (rec.status === 'done') break;
       if (shown.s2) {
         if (rec.stage === 'bo' && rec.total_evals) {
+          const best = rec.bo_objective === 'area_constrained'
+            ? (rec.feasible ? `best feasible area ${rec.best_area} mm² (${rec.best_area_temp} °C)`
+                            : `no feasible placement yet (coolest ${rec.best_area_temp} °C)`)
+            : `best ${rec.best_temp} °C so far`;
           stageProgress('#s2', rec.progress,
-            `Bayesian optimization (${rec.message}): ${rec.evals}/${rec.total_evals} thermal simulations, best ${rec.best_temp} °C so far`);
+            `${rec.bo_objective === 'area_constrained' ? 'Constrained ' : ''}Bayesian optimization (${rec.message}): ` +
+            `${rec.evals}/${rec.total_evals} thermal simulations, ${best}`);
         } else {
           stageProgress('#s2', shown.milp ? 0.02 : 0.05, rec.stage === 'milp' ? 'Solving MILP placement…' : 'Starting optimizer…');
         }
@@ -457,8 +480,13 @@ runBtn.onclick = async () => {
   }
 };
 
+// the BO objective only matters when BO runs
+$('#method').onchange = () => { $('#boobj').disabled = $('#method').value === 'milp'; };
+
 $('#reset').onclick = () => {
   clearAll();
+  $('#boobj').value = 'temperature';
+  $('#method').onchange();
   $('#count').value = 8;
   $('#iftype').selectedIndex = 1;
   document.querySelectorAll('#configs input').forEach(c => c.checked = true);
