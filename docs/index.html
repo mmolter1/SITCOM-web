@@ -101,7 +101,7 @@
         </fieldset>
         <div class="row">
           <label for="maxtemp">Max temp (°C)</label>
-          <input id="maxtemp" type="number" value="90">
+          <input id="maxtemp" type="number" value="100">
         </div>
         <fieldset><legend>Chiplet names</legend><div class="vec" id="names"></div></fieldset>
         <fieldset><legend>Widths (mm)</legend><div class="vec" id="widths"></div></fieldset>
@@ -128,16 +128,16 @@
               <option value="temperature" selected>Minimize temperature</option>
               <option value="area_constrained">Minimize area (temperature ≤ max temp)</option>
             </select>
-            <span class="hint" style="margin:0">constrained BO shrinks the interposer while staying under the temperature limit</span>
+            <!-- <span class="hint" style="margin:0">constrained BO shrinks the interposer while staying under the temperature limit</span> -->
           </div>
           <div class="row">
             <label for="iters">BO iterations</label>
-            <input id="iters" type="number" min="1" max="200" value="30">
+            <input id="iters" type="number" min="1" max="200" value="50">
             <span class="hint" style="margin:0">each iteration runs a thermal simulation</span>
           </div>
           <div class="row">
             <label for="ninit">Random initial samples</label>
-            <input id="ninit" type="number" min="2" max="30" value="10">
+            <input id="ninit" type="number" min="2" max="30" value="20">
             <span class="hint" style="margin:0">random placements evaluated before BO starts</span>
           </div>
           <div class="row">
@@ -147,7 +147,13 @@
         </fieldset>
       </form>
       <div id="err" class="hint" style="color:#c0392b;margin-bottom:8px"></div>
+      <div id="resumeBox" class="hint" hidden style="margin-bottom:10px">
+        <span id="resumeText"></span>
+        <button id="resume" type="button" style="width:auto;padding:5px 12px;font-size:13px;margin-left:6px">Resume run</button>
+        <a href="#" id="resumeDismiss" style="margin-left:8px">dismiss</a>
+      </div>
       <button id="run">Run Analysis</button>
+      <button id="cancel" class="ghost" hidden>Cancel run</button>
       <button id="reset" class="ghost">Reset</button>
     </div>
   </section>
@@ -226,7 +232,7 @@ const DEFAULTS = {
   names:   ['CPU0', 'CPU1', 'CPU2', 'CPU3', 'DRAM1', 'DRAM2', 'DRAM3', 'DRAM4'],
   widths:  [8.25, 8.25, 8.25, 8.25, 8.75, 8.75, 8.75, 8.75],
   heights: [9, 9, 9, 9, 8.75, 8.75, 8.75, 8.75],
-  powers:  [120, 120, 120, 120, 20, 20, 20, 20],
+  powers:  [130, 130, 130, 130, 20, 20, 20, 20],
   conn: [
     [0,    256,  0,    256,  1024, 0,    0,    0],
     [256,  0,    256,  0,    0,    1024, 0,    0],
@@ -249,6 +255,11 @@ const DEFAULTS = {
 
 const $ = s => document.querySelector(s);
 const runBtn = $('#run');
+// Escape anything interpolated into innerHTML: names and numbers can come from a stored job
+// (possibly started by someone else), so they must never be interpreted as markup.
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
 let state;
 
 function freshState() {
@@ -262,18 +273,18 @@ function renderForm() {
   const n = Math.max(1, Math.min(10, parseInt($('#count').value) || 1));
   for (const k of VECS) {
     $('#' + k).innerHTML = Array.from({length: n}, (_, i) =>
-      `<label>C${i + 1}<input type="number" step="any" data-v="${k}" data-i="${i}" value="${state[k][i] ?? ''}"></label>`).join('');
+      `<label>C${i + 1}<input type="number" step="any" data-v="${k}" data-i="${i}" value="${esc(state[k][i] ?? '')}"></label>`).join('');
   }
   $('#names').innerHTML = Array.from({length: n}, (_, i) =>
-    `<label>C${i + 1}<input class="name" type="text" data-t="names" data-i="${i}" value="${state.names[i] ?? ''}"></label>`).join('');
+    `<label>C${i + 1}<input class="name" type="text" data-t="names" data-i="${i}" value="${esc(state.names[i] ?? '')}"></label>`).join('');
   for (const k of MATS) {
     let h = '<table><tr><th></th>' + Array.from({length: n}, (_, j) => `<th>C${j + 1}</th>`).join('') + '</tr>';
     for (let i = 0; i < n; i++) {
       h += `<tr><th>C${i + 1}</th>`;
       for (let j = 0; j < n; j++) {
         if (i === j) h += `<td><input disabled value="0"></td>`;
-        else if (i < j) h += `<td><input type="number" step="any" data-m="${k}" data-i="${i}" data-j="${j}" value="${state[k][i]?.[j] ?? 0}"></td>`;
-        else h += `<td><input disabled data-mirror="${k}-${j}-${i}" value="${state[k][j]?.[i] ?? 0}"></td>`;
+        else if (i < j) h += `<td><input type="number" step="any" data-m="${k}" data-i="${i}" data-j="${j}" value="${esc(state[k][i]?.[j] ?? 0)}"></td>`;
+        else h += `<td><input disabled data-mirror="${k}-${j}-${i}" value="${esc(state[k][j]?.[i] ?? 0)}"></td>`;
       }
       h += '</tr>';
     }
@@ -308,7 +319,9 @@ async function api(path, opts = {}) {
   if (!r.ok) {
     let msg = 'HTTP ' + r.status;
     try { const j = await r.json(); msg = typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail); } catch {}
-    throw new Error(msg);
+    const err = new Error(msg);
+    err.status = r.status;
+    throw err;
   }
   return r.json();
 }
@@ -322,7 +335,7 @@ async function imageURL(jobId, name) {   // <img> can't send headers, so fetch a
 function payload() {
   const n = Math.max(1, Math.min(10, parseInt($('#count').value) || 1));
   const cut = a => a.slice(0, n);
-  return { count: n, maxtemp: parseFloat($('#maxtemp').value) || 90,
+  return { count: n, maxtemp: parseFloat($('#maxtemp').value) || 100,
            names: cut(state.names), widths: cut(state.widths), heights: cut(state.heights),
            powers: cut(state.powers), conn: state.conn, speed: state.speed };
 }
@@ -392,8 +405,8 @@ async function renderBo(b, jobId) {
 }
 
 function renderReach(r) {
-  $('#reachBody').innerHTML = `<tr><td>${r.max_temp}°C</td>` +
-    ['8', '16', '24'].map(k => `<td>${r.reach_mm[k].toFixed(1)} mm</td>`).join('') + '</tr>';
+  $('#reachBody').innerHTML = `<tr><td>${esc(r.max_temp)}°C</td>` +
+    ['8', '16', '24'].map(k => `<td>${esc(Number(r.reach_mm[k]).toFixed(1))} mm</td>`).join('') + '</tr>';
 }
 
 function animate(stage, ms, msgs) {
@@ -424,35 +437,159 @@ function clearAll() {
   });
 }
 
-runBtn.onclick = async () => {
-  runBtn.disabled = true;
+// ---- remembering the job (URL hash + localStorage) -------------------------
+// The hash (#job=<id>) survives reloads and can be bookmarked or shared; localStorage lets
+// the same browser find its last job when the plain link is opened. Neither holds the
+// access key. Both are untrusted input (other pages on this github.io origin can write to
+// localStorage), so an id is only used if it matches the server's format exactly.
+const JOB_ID_RE = /^[0-9a-f]{12}$/;
+const JOB_KEY = 'sitcom.job';
+
+function savedJobId() {
+  const m = /^#job=(.*)$/.exec(location.hash);
+  if (m) {
+    if (JOB_ID_RE.test(m[1])) return m[1];
+    forgetJob();                       // malformed hash: ignore and clear it
+    return null;
+  }
+  try {
+    const v = localStorage.getItem(JOB_KEY);
+    if (v && JOB_ID_RE.test(v)) return v;
+    if (v) localStorage.removeItem(JOB_KEY);   // garbage value
+  } catch {}
+  return null;
+}
+function rememberJob(id) {
+  try { localStorage.setItem(JOB_KEY, id); } catch {}
+  try { history.replaceState(null, '', '#job=' + id); } catch {}
+}
+function forgetJob() {
+  try { localStorage.removeItem(JOB_KEY); } catch {}
+  try { history.replaceState(null, '', location.pathname + location.search); } catch {}
+}
+
+// ---- job state on the page --------------------------------------------------
+let currentJob = null;   // id of the job this page is watching (null when idle)
+let watchSeq = 0;        // bumped whenever a new watch starts or the page resets; stale loops exit
+let pendingJob = null;   // saved job offered by the Resume button
+const cancelBtn = $('#cancel');
+const resetBtn = $('#reset');
+const resumeBox = $('#resumeBox');
+
+function setCurrentJob(id) {
+  currentJob = id;
+  cancelBtn.hidden = !id;
+  cancelBtn.disabled = false;
+  cancelBtn.textContent = 'Cancel run';
+  resetBtn.disabled = !!id;   // Reset would orphan a running job; Cancel it first
+}
+
+function showResume(id) {
+  pendingJob = id;
+  $('#resumeText').textContent = `A previous run (${id}) can be reopened. Enter the access key, then`;
+  resumeBox.hidden = false;
+}
+function hideResume() {
+  pendingJob = null;
+  resumeBox.hidden = true;
+}
+
+function showError(e) {
+  $('#err').style.color = '#c0392b';
+  $('#err').textContent = 'Error: ' + e.message;
+  document.querySelectorAll('.stage.active').forEach(s => s.classList.remove('active'));
+}
+
+// Clear the results area (shared by Run and Resume).
+function resetOutputs() {
   clearAll();
   $('#err').textContent = '';
+  $('#err').style.color = '#c0392b';
   $('#s2plots').innerHTML = '';
   $('#s2summary').innerHTML = '';
-  $('#s1temp').textContent = (parseFloat($('#maxtemp').value) || 90) + ' °C';
+  $('#s1temp').textContent = (parseFloat($('#maxtemp').value) || 100) + ' °C';
   $('#dimBody').innerHTML = DIMENSIONS.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
+}
 
+// Refill the form from a stored job. Everything goes through .value / .checked and is
+// coerced and length-limited here as well, even though the server already validated it.
+function applyInputs(rec) {
+  const inp = rec.inputs;
+  if (inp && typeof inp === 'object') {
+    const strs = a => Array.isArray(a) ? a.slice(0, 10).map(x => String(x).slice(0, 24)) : [];
+    const nums = a => Array.isArray(a) ? a.slice(0, 10).map(x => Number(x) || 0) : [];
+    const mat = m => Array.isArray(m) ? m.slice(0, 10).map(r => nums(r)) : [];
+    $('#count').value = Math.max(1, Math.min(10, Number(inp.count) || 1));
+    $('#maxtemp').value = Number(inp.maxtemp) || 100;
+    freshState();
+    state.names = strs(inp.names);
+    for (const k of VECS) state[k] = nums(inp[k]);
+    for (const k of MATS) state[k] = mat(inp[k]);
+    renderForm();
+  }
+  if (['both', 'milp', 'bo'].includes(rec.method)) $('#method').value = rec.method;
+  if (['temperature', 'area_constrained'].includes(rec.bo_objective)) $('#boobj').value = rec.bo_objective;
+  if (Number.isFinite(rec.iters)) $('#iters').value = rec.iters;
+  if (Number.isFinite(rec.n_init)) $('#ninit').value = rec.n_init;
+  const ui = rec.ui && typeof rec.ui === 'object' ? rec.ui : {};
+  if (typeof ui.iftype === 'string') {
+    [...$('#iftype').options].forEach((o, i) => { if (o.text === ui.iftype) $('#iftype').selectedIndex = i; });
+  }
+  if (Array.isArray(ui.configs)) {
+    document.querySelectorAll('#configs input').forEach(c => { c.checked = ui.configs.includes(c.value); });
+  }
+  $('#method').onchange();
+}
+
+cancelBtn.onclick = async () => {
+  if (!currentJob) return;
+  cancelBtn.disabled = true;
+  cancelBtn.textContent = 'Cancelling…';
+  try {
+    await api('/jobs/' + currentJob + '/cancel', { method: 'POST' });
+    // the polling loop sees status "cancelled" on its next poll and stops
+  } catch (e) {
+    $('#err').textContent = 'Could not cancel: ' + e.message;
+    cancelBtn.disabled = false;
+    cancelBtn.textContent = 'Cancel run';
+  }
+};
+
+// Poll a job and draw it as it progresses. A finished, cancelled or failed job arrives with
+// everything it has in one record, so the same loop also redraws old jobs (Resume).
+async function watchJob(job_id) {
+  const mine = ++watchSeq;
+  runBtn.disabled = true;
+  setCurrentJob(job_id);
   const shown = { reach: false, s2: false, milp: false, bo: false };
   try {
-    if (!$('#apikey').value) throw new Error('Enter the access key first.');
-    stageStart('#s1', 'Submitting job…');
-    const { job_id } = await api('/jobs', { method: 'POST', body: JSON.stringify({
-      state: payload(), method: $('#method').value, iters: parseInt($('#iters').value) || 30,
-      n_init: parseInt($('#ninit').value) || 10, bo_objective: $('#boobj').value }) });
-
     let failures = 0, rec;
     while (true) {
       try { rec = await api('/jobs/' + job_id); failures = 0; }
-      catch (e) { if (++failures >= 4) throw e; await sleep(POLL_MS); continue; }
-      if (rec.status === 'error') throw new Error(rec.error || 'job failed');
+      catch (e) { if (++failures >= 4) throw e; await sleep(POLL_MS); if (mine !== watchSeq) return; continue; }
+      if (mine !== watchSeq) return;   // the page was reset or another job was started
 
+      const ended = rec.status === 'error' || rec.status === 'cancelled';
       if (rec.reach && !shown.reach) { renderReach(rec.reach); stageDone('#s1'); shown.reach = true; }
-      else if (!shown.reach) stageProgress('#s1', 0.5, 'Sweeping reach vs. data rate…');
+      else if (!shown.reach && !ended) stageProgress('#s1', 0.5, 'Sweeping reach vs. data rate…');
 
-      if (['milp', 'bo', 'done'].includes(rec.stage) && !shown.s2) { stageStart('#s2', ''); shown.s2 = true; }
+      if ((rec.milp || rec.bo || ['milp', 'bo', 'done'].includes(rec.stage)) && !shown.s2) {
+        stageStart('#s2', ''); shown.s2 = true;
+      }
       if (rec.milp && !shown.milp) { shown.milp = true; await renderMilp(rec.milp, job_id); }
       if (rec.bo && !shown.bo) { shown.bo = true; await renderBo(rec.bo, job_id); }
+      if (mine !== watchSeq) return;
+
+      if (rec.status === 'error') throw new Error(rec.error || 'job failed');
+      if (rec.status === 'cancelled') {
+        document.querySelectorAll('.stage.active').forEach(s => {
+          s.classList.remove('active');
+          s.querySelector('.status').textContent = 'Cancelled.';
+        });
+        $('#err').style.color = 'var(--mute)';
+        $('#err').textContent = 'Run cancelled.';
+        return;   // skip the stage-3 animation; finally still resets the buttons
+      }
 
       if (rec.status === 'done') break;
       if (shown.s2) {
@@ -473,28 +610,96 @@ runBtn.onclick = async () => {
     stageDone('#s2');
     await animate('#s3', T3, ['Determining process aware signal integrity compliant interconnect designs…', 'Optimizing interconnect cost…']);
   } catch (e) {
-    $('#err').textContent = 'Error: ' + e.message;
-    document.querySelectorAll('.stage.active').forEach(s => s.classList.remove('active'));
+    if (mine === watchSeq) showError(e);
   } finally {
-    runBtn.disabled = false;
+    if (mine === watchSeq) {
+      setCurrentJob(null);
+      runBtn.disabled = false;
+    }
   }
+}
+
+runBtn.onclick = async () => {
+  runBtn.disabled = true;
+  resetOutputs();
+  let job_id;
+  try {
+    if (!$('#apikey').value) throw new Error('Enter the access key first.');
+    stageStart('#s1', 'Submitting job…');
+    ({ job_id } = await api('/jobs', { method: 'POST', body: JSON.stringify({
+      state: payload(), method: $('#method').value, iters: parseInt($('#iters').value) || 30,
+      n_init: parseInt($('#ninit').value) || 10, bo_objective: $('#boobj').value,
+      ui: { iftype: $('#iftype').value,
+            configs: [...document.querySelectorAll('#configs input:checked')].map(c => c.value) } }) }));
+  } catch (e) {
+    showError(e);
+    runBtn.disabled = false;
+    return;
+  }
+  rememberJob(job_id);   // a new run replaces any saved one
+  hideResume();
+  await watchJob(job_id);
+};
+
+const resumeBtn = $('#resume');
+resumeBtn.onclick = async () => {
+  const id = pendingJob;
+  if (!id) return;
+  $('#err').style.color = '#c0392b';
+  $('#err').textContent = '';
+  if (!$('#apikey').value) { $('#err').textContent = 'Enter the access key first.'; return; }
+  resumeBtn.disabled = true;
+  let rec;
+  try {
+    rec = await api('/jobs/' + id);
+  } catch (e) {
+    resumeBtn.disabled = false;
+    if (e.status === 404) {
+      forgetJob();
+      hideResume();
+      $('#err').textContent = 'That job is no longer available.';
+    } else {
+      $('#err').textContent = 'Could not load the job: ' + e.message;   // e.g. wrong key: try again
+    }
+    return;
+  }
+  resumeBtn.disabled = false;
+  applyInputs(rec);
+  resetOutputs();
+  rememberJob(id);
+  hideResume();
+  await watchJob(id);
+};
+$('#resumeDismiss').onclick = e => {
+  e.preventDefault();
+  forgetJob();
+  hideResume();
 };
 
 // the BO objective only matters when BO runs
 $('#method').onchange = () => { $('#boobj').disabled = $('#method').value === 'milp'; };
 
-$('#reset').onclick = () => {
+resetBtn.onclick = () => {
+  watchSeq++;          // stop any watcher still polling
+  forgetJob();
+  hideResume();
+  setCurrentJob(null);
   clearAll();
+  $('#err').textContent = '';
   $('#boobj').value = 'temperature';
   $('#method').onchange();
   $('#count').value = 8;
   $('#iftype').selectedIndex = 1;
   document.querySelectorAll('#configs input').forEach(c => c.checked = true);
-  $('#maxtemp').value = 90;
+  $('#maxtemp').value = 100;
   freshState();
   renderForm();
   runBtn.disabled = false;
 };
+
+// The page always opens clean; a remembered job is only offered, never loaded automatically.
+const initialJob = savedJobId();
+if (initialJob) showResume(initialJob);
 </script>
 </body>
 </html>
