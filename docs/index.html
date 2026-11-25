@@ -561,6 +561,9 @@ async function watchJob(job_id) {
   const mine = ++watchSeq;
   runBtn.disabled = true;
   setCurrentJob(job_id);
+  // A normal run already showed stage 1 when it was submitted; a resumed job has not, and
+  // stageDone() alone doesn't make a hidden stage visible.
+  if (!$('#s1').classList.contains('show')) stageStart('#s1', 'Loading job…');
   const shown = { reach: false, s2: false, milp: false, bo: false };
   try {
     let failures = 0, rec;
