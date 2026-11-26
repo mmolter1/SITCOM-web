@@ -142,7 +142,8 @@
           </div>
           <div class="row">
             <label for="apikey">Access key</label>
-            <input id="apikey" type="password" style="width:200px;padding:6px 8px;border:1px solid var(--line);border-radius:6px" autocomplete="off">
+            <input id="apikey" type="password" style="width:200px;padding:6px 8px;border:1px solid var(--line);border-radius:6px" autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off">
+            <label style="min-width:0;display:flex;align-items:center;gap:5px;font-size:13px;cursor:pointer"><input type="checkbox" id="showkey">Show</label>
           </div>
         </fieldset>
       </form>
@@ -401,6 +402,12 @@ async function renderBo(b, jobId) {
     addSummary('Note: MILP warm start failed (' + b.milp_warm_start_error + '); a random start was used.', true);
   await addFigure(jobId, constrained ? 'Constrained BO placement (min area)' : 'BO placement (min temperature)',
                   b.files.placement);
+  if (b.files.thermal) {
+    const peak = Number.isFinite(b.thermal_peak) ? ` (peak ${b.thermal_peak} °C)` : '';
+    await addFigure(jobId, 'Thermal map, chip layer' + peak, b.files.thermal);
+  } else if (b.thermal_error) {
+    addSummary('Note: the thermal map could not be drawn (' + b.thermal_error + ').', true);
+  }
   await addFigure(jobId, constrained ? 'Constrained BO convergence' : 'BO convergence', b.files.convergence);
 }
 
@@ -678,6 +685,9 @@ $('#resumeDismiss').onclick = e => {
   forgetJob();
   hideResume();
 };
+
+// show / hide the access key so a typo or a stale autofill is easy to spot
+$('#showkey').onchange = () => { $('#apikey').type = $('#showkey').checked ? 'text' : 'password'; };
 
 // the BO objective only matters when BO runs
 $('#method').onchange = () => { $('#boobj').disabled = $('#method').value === 'milp'; };
