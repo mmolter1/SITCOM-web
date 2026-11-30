@@ -183,31 +183,21 @@
     </div>
 
     <div class="card stage" id="s3">
-      <h2><span class="badge">3</span>Cost Optimized UCIe Interconnect <span class="pill">pre-computed example</span></h2>
+      <h2><span class="badge">3</span>Cost Optimized UCIe Interconnect</h2>
       <div class="bar"><i></i></div><div class="status"></div>
       <div class="out" hidden>
-        <div class="cols">
-          <div class="imgbox">
-            <img src="stackup.png" alt="Channel stackup" onerror="this.style.display='none';this.nextElementSibling.style.display='block'">
-            <div class="ph">Put your stackup image at <b>stackup.png</b> next to demo.html</div>
-          </div>
+        <div id="s3summary" class="hint"></div>
+        <div class="cols" id="s3tables" hidden>
           <table>
-            <thead><tr><th>Dimension</th><th>Value</th></tr></thead>
-            <tbody id="dimBody"></tbody>
+            <thead><tr><th>Geometry</th><th>Value</th></tr></thead>
+            <tbody id="geoBody"></tbody>
+          </table>
+          <table>
+            <thead><tr><th>Data rate</th><th>Longest link</th><th>Link gap</th><th>SI yield</th></tr></thead>
+            <tbody id="reqBody"></tbody>
           </table>
         </div>
-        <div class="plots">
-          <figure class="imgbox">
-            <figcaption>Loss</figcaption>
-            <img src="loss.png" alt="Loss" onerror="this.style.display='none';this.nextElementSibling.style.display='block'">
-            <div class="ph">Put the loss plot at <b>loss.png</b> next to the HTML file</div>
-          </figure>
-          <figure class="imgbox">
-            <figcaption>Crosstalk</figcaption>
-            <img src="xtalk.png" alt="Crosstalk" onerror="this.style.display='none';this.nextElementSibling.style.display='block'">
-            <div class="ph">Put the crosstalk plot at <b>xtalk.png</b> next to the HTML file</div>
-          </figure>
-        </div>
+        <div class="plots" id="s3plots"></div>
       </div>
     </div>
   </section>
@@ -217,16 +207,6 @@
 // ---- EDIT THESE for the demo -------------------------------------------
 // URL of the deployed Modal API (printed by `modal deploy modal_app.py`, ends in .modal.run)
 const API = "https://michael-molter3--sitcom-dieplacement-api.us-east.modal.run";
-// Stage 3 (interconnect synthesis) is not wired to code yet: static example values.
-const DIMENSIONS = [
-  ["Configuration",                "Configuration 3"],
-  ["Line Width (L)",               "3.51 µm"],
-  ["Conductor Height (C<sub>H</sub>)", "1.05 µm"],
-  ["Line Spacing (S)",             "4.69 µm"],
-  ["Dielectric Height (D<sub>H</sub>)", "1.79 µm"],
-];
-// Stage 3 is still simulated: fake progress duration (ms)
-const T3 = 4000;
 const POLL_MS = 3000;
 // -------------------------------------------------------------------------
 
@@ -363,12 +343,12 @@ function stageDone(sel) {
   el.querySelector('.out').hidden = false;
 }
 
-async function addFigure(jobId, caption, file) {
+async function addFigure(jobId, caption, file, container = '#s2plots') {
   const fig = document.createElement('figure');
   fig.className = 'imgbox';
   fig.innerHTML = '<figcaption></figcaption><img alt="">';
   fig.querySelector('figcaption').textContent = caption;
-  $('#s2plots').appendChild(fig);
+  $(container).appendChild(fig);
   fig.querySelector('img').src = await imageURL(jobId, file);
 }
 
@@ -437,23 +417,46 @@ function renderReach(r) {
   $('#reachNote').textContent = notes.join(' ');
 }
 
-function animate(stage, ms, msgs) {
-  return new Promise(res => {
-    const el = $(stage), bar = el.querySelector('.bar i'), st = el.querySelector('.status');
-    el.classList.add('show', 'active');
-    const t0 = performance.now();
-    (function tick(now) {
-      const p = Math.min(1, (now - t0) / ms);
-      bar.style.width = (p * 100) + '%';
-      st.textContent = msgs[Math.min(msgs.length - 1, Math.floor(p * msgs.length))];
-      if (p < 1) return requestAnimationFrame(tick);
-      el.classList.replace('active', 'done');
-      el.querySelector('.bar').style.display = 'none';
-      st.textContent = '';
-      el.querySelector('.out').hidden = false;
-      res();
-    })(t0);
-  });
+// Stage 3: the minimum cost-per-good interconnect for the final BO placement. `s` is the
+// job's stage3 record, or null for jobs that ran before stage 3 existed.
+const GEOMETRY_LABELS = { CH_um: 'Conductor height (CH)', DT_um: 'Dielectric thickness (DT)',
+                          W_um: 'Line width (W)', LSW_um: 'Shield width (LSW)' };
+async function renderStage3(s, jobId) {
+  const say = (text, warn) => {
+    const d = document.createElement('div');
+    d.textContent = text;
+    if (warn) d.style.color = '#c0392b';
+    $('#s3summary').appendChild(d);
+  };
+  const num = (v, d, unit = '') => Number.isFinite(Number(v)) && v !== null ? esc(Number(v).toFixed(d)) + unit : '—';
+  $('#s3tables').hidden = true;
+  if (!s) say('Not available for this job (it ran before stage 3 was added).');
+  else if (s.status === 'skipped') say('Stage 3 skipped: ' + s.reason + '.');
+  else if (s.status === 'error') say('Stage 3 could not run: ' + s.error, true);
+  else {
+    const cfgs = (s.configs || []).map(c => String(c).toUpperCase()).join(', ');
+    if (s.status === 'no_feasible_design') {
+      say(`No interconnect in the sampled search meets ${s.yield_target_pct}% SI yield for all links at ` +
+          `${s.temperature_c} °C with configurations ${cfgs}.`, true);
+    } else {
+      say(`${String(s.config).toUpperCase()} design at the BO temperature of ${s.temperature_c} °C: joint SI yield ` +
+          `${s.joint_yield_pct}%, relative cost ${s.relative_cost}, cost per good ${s.cost_per_good} ` +
+          `(${s.cost_scenario} cost scenario, configurations ${cfgs}).`);
+      $('#geoBody').innerHTML = Object.entries(s.geometry || {}).map(([k, v]) =>
+        `<tr><td>${esc(GEOMETRY_LABELS[k] || k)}</td><td>${num(v, 2, ' µm')}</td></tr>`).join('');
+    }
+    $('#reqBody').innerHTML = (s.requirements || []).map(r => {
+      const floored = Number(r.length_mm) > Number(r.gap_mm) + 1e-9;
+      return `<tr><td>${esc(r.rate_gbps)} Gbps</td><td>${esc(r.link || '')}</td>` +
+             `<td>${num(r.gap_mm, 2, ' mm')}${floored ? ` → ${num(r.length_mm, 2, ' mm')} (model minimum)` : ''}</td>` +
+             `<td>${num(r.yield_pct, 1, '%')}</td></tr>`;
+    }).join('');
+    $('#s3tables').hidden = false;
+    for (const r of (s.requirements || []))
+      if (r.plot) await addFigure(jobId, `Loss and crosstalk, ${r.rate_gbps} Gbps at ${Number(r.length_mm).toFixed(2)} mm`,
+                                  r.plot, '#s3plots');
+  }
+  $('#s3').querySelector('.out').hidden = false;
 }
 
 function clearAll() {
@@ -538,7 +541,11 @@ function resetOutputs() {
   $('#reachBody').innerHTML = '';
   $('#reachNote').textContent = '';
   $('#s1temp').textContent = (parseFloat($('#maxtemp').value) || 100) + ' °C';
-  $('#dimBody').innerHTML = DIMENSIONS.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
+  $('#s3summary').innerHTML = '';
+  $('#geoBody').innerHTML = '';
+  $('#reqBody').innerHTML = '';
+  $('#s3plots').innerHTML = '';
+  $('#s3tables').hidden = true;
 }
 
 // Refill the form from a stored job. Everything goes through .value / .checked and is
@@ -594,7 +601,7 @@ async function watchJob(job_id) {
   // A normal run already showed stage 1 when it was submitted; a resumed job has not, and
   // stageDone() alone doesn't make a hidden stage visible.
   if (!$('#s1').classList.contains('show')) stageStart('#s1', 'Loading job…');
-  const shown = { reach: false, s2: false, milp: false, bo: false };
+  const shown = { reach: false, s2: false, milp: false, bo: false, s2done: false, s3start: false, s3: false };
   try {
     let failures = 0, rec;
     while (true) {
@@ -613,6 +620,22 @@ async function watchJob(job_id) {
       if (rec.bo && !shown.bo) { shown.bo = true; await renderBo(rec.bo, job_id); }
       if (mine !== watchSeq) return;
 
+      // Stage 3 starts once the job moves on to it (or its result is already there).
+      if ((rec.stage === 'interconnect' || rec.stage3) && shown.s2 && !shown.s2done) {
+        stageDone('#s2'); shown.s2done = true;
+      }
+      if ((rec.stage === 'interconnect' || rec.stage3) && !shown.s3start) {
+        stageStart('#s3', 'Searching the minimum cost-per-good interconnect for the final placement…');
+        stageProgress('#s3', 0.3, 'Searching the minimum cost-per-good interconnect for the final placement…');
+        shown.s3start = true;
+      }
+      if (rec.stage3 && !shown.s3) {
+        shown.s3 = true;
+        await renderStage3(rec.stage3, job_id);
+        stageDone('#s3');
+      }
+      if (mine !== watchSeq) return;
+
       if (rec.status === 'error') throw new Error(rec.error || 'job failed');
       if (rec.status === 'cancelled') {
         document.querySelectorAll('.stage.active').forEach(s => {
@@ -621,11 +644,11 @@ async function watchJob(job_id) {
         });
         $('#err').style.color = 'var(--mute)';
         $('#err').textContent = 'Run cancelled.';
-        return;   // skip the stage-3 animation; finally still resets the buttons
+        return;   // finally still resets the buttons
       }
 
       if (rec.status === 'done') break;
-      if (shown.s2) {
+      if (shown.s2 && !shown.s2done) {
         if (rec.stage === 'bo' && rec.total_evals) {
           const best = rec.bo_objective === 'area_constrained'
             ? (rec.feasible ? `best feasible area ${rec.best_area} mm² (${rec.best_area_temp} °C)`
@@ -640,8 +663,12 @@ async function watchJob(job_id) {
       }
       await sleep(POLL_MS);
     }
-    stageDone('#s2');
-    await animate('#s3', T3, ['Determining process aware signal integrity compliant interconnect designs…', 'Optimizing interconnect cost…']);
+    if (shown.s2 && !shown.s2done) stageDone('#s2');
+    if (!shown.s3) {   // a job from before stage 3 existed
+      stageStart('#s3', '');
+      await renderStage3(null, job_id);
+      stageDone('#s3');
+    }
   } catch (e) {
     if (mine === watchSeq) showError(e);
   } finally {
