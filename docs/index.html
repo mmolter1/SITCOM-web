@@ -101,7 +101,8 @@
         </fieldset>
         <div class="row">
           <label for="maxtemp">Max temp (°C)</label>
-          <input id="maxtemp" type="number" value="100">
+          <input id="maxtemp" type="number" value="100" min="40" max="100">
+          <span class="hint" style="margin:0">40–100 °C (range of the interconnect models)</span>
         </div>
         <fieldset><legend>Chiplet names</legend><div class="vec" id="names"></div></fieldset>
         <fieldset><legend>Widths (mm)</legend><div class="vec" id="widths"></div></fieldset>
@@ -165,9 +166,10 @@
       <div class="bar"><i></i></div><div class="status"></div>
       <div class="out" hidden>
         <table>
-          <thead><tr><th>Temperature</th><th>8 Gbps</th><th>16 Gbps</th><th>24 Gbps</th></tr></thead>
+          <thead><tr><th>Data rate</th><th>Max reach</th><th>Config</th><th>SI yield</th></tr></thead>
           <tbody id="reachBody"></tbody>
         </table>
+        <div id="reachNote" class="hint" style="margin-top:8px"></div>
       </div>
     </div>
 
@@ -411,9 +413,28 @@ async function renderBo(b, jobId) {
   await addFigure(jobId, constrained ? 'Constrained BO convergence' : 'BO convergence', b.files.convergence);
 }
 
+// Stage 1 table: one row per data rate. Jobs from before stage 1 was integrated only have
+// reach_mm (the old fixed table), so config and yield show as a dash for them.
 function renderReach(r) {
-  $('#reachBody').innerHTML = `<tr><td>${esc(r.max_temp)}°C</td>` +
-    ['8', '16', '24'].map(k => `<td>${esc(Number(r.reach_mm[k]).toFixed(1))} mm</td>`).join('') + '</tr>';
+  const fmt = (v, d, unit) => (v === null || v === undefined || !Number.isFinite(Number(v)))
+    ? '—' : esc(Number(v).toFixed(d)) + unit;
+  const rows = Array.isArray(r.rates) ? r.rates
+    : ['8', '16', '24'].map(k => ({ rate_gbps: k, reach_mm: (r.reach_mm || {})[k] }));
+  $('#reachBody').innerHTML = rows.map(x =>
+    `<tr><td>${esc(x.rate_gbps)} Gbps</td><td>${fmt(x.reach_mm, 1, ' mm')}</td>` +
+    `<td>${x.config ? esc(String(x.config).toUpperCase()) : '—'}</td><td>${fmt(x.yield_pct, 1, '%')}</td></tr>`).join('');
+  const notes = [];
+  if (r.source === 'stage1') {
+    notes.push(`Yield-aware search at ${r.max_temp} °C: at least ${r.yield_target_pct}% SI yield ` +
+               `under ${r.sigma_pct}% process variation, configurations ` +
+               (r.configs || []).map(c => String(c).toUpperCase()).join(', ') + '. ' +
+               '— means no sampled design met the target.');
+    if ((r.skipped_configs || []).length)
+      notes.push('Configuration ' + r.skipped_configs.join(', ') + ' has no trained model and was skipped.');
+  } else {
+    notes.push(`Fixed reach table at ${r.max_temp} °C (job run before the yield-aware search was added).`);
+  }
+  $('#reachNote').textContent = notes.join(' ');
 }
 
 function animate(stage, ms, msgs) {
@@ -514,6 +535,8 @@ function resetOutputs() {
   $('#err').style.color = '#c0392b';
   $('#s2plots').innerHTML = '';
   $('#s2summary').innerHTML = '';
+  $('#reachBody').innerHTML = '';
+  $('#reachNote').textContent = '';
   $('#s1temp').textContent = (parseFloat($('#maxtemp').value) || 100) + ' °C';
   $('#dimBody').innerHTML = DIMENSIONS.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
 }
