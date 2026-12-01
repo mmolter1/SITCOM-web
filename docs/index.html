@@ -385,8 +385,9 @@ async function renderBo(b, jobId) {
   await addFigure(jobId, constrained ? 'Constrained BO placement (min area)' : 'BO placement (min temperature)',
                   b.files.placement);
   if (b.files.thermal) {
-    const peak = Number.isFinite(b.thermal_peak) ? ` (peak ${b.thermal_peak} °C)` : '';
-    await addFigure(jobId, 'Thermal map, chip layer' + peak, b.files.thermal);
+    // Caption with the optimizer's max temperature, not the grid-cell peak of the map.
+    const maxT = Number.isFinite(b.best_temp) ? ` (max temp ${b.best_temp} °C)` : '';
+    await addFigure(jobId, 'Thermal map, chip layer' + maxT, b.files.thermal);
   } else if (b.thermal_error) {
     addSummary('Note: the thermal map could not be drawn (' + b.thermal_error + ').', true);
   }
