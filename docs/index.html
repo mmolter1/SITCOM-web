@@ -87,6 +87,12 @@
             <option>UCIe x64</option>
           </select>
         </div>
+        <div class="row">
+          <label for="pkgtype">Packaging type</label>
+          <select id="pkgtype">
+            <option selected>Silicon Interposer Manufacturer A</option>
+          </select>
+        </div>
         <fieldset><legend>Available configurations</legend>
           <p class="hint">Select the stackup configurations the tool may use.</p>
           <div class="chips" id="configs">
@@ -101,12 +107,19 @@
         </fieldset>
         <div class="row">
           <label for="maxtemp">Max temp (°C)</label>
-          <input id="maxtemp" type="number" value="100" min="40" max="100">
-          <span class="hint" style="margin:0">40–100 °C (range of the interconnect models)</span>
+          <input id="maxtemp" type="number" value="100" min="20" max="100">
+          <span class="hint" style="margin:0">20–100 °C</span>
+        </div>
+        <div class="row">
+          <label for="yield">Yield target (%)</label>
+          <input id="yield" type="number" value="95" min="85" max="100">
+          <span class="hint" style="margin:0">85–100 %</span>
         </div>
         <fieldset><legend>Chiplet names</legend><div class="vec" id="names"></div></fieldset>
-        <fieldset><legend>Widths (mm)</legend><div class="vec" id="widths"></div></fieldset>
-        <fieldset><legend>Heights (mm)</legend><div class="vec" id="heights"></div></fieldset>
+        <fieldset><legend>Chiplet dimensions</legend>
+          <fieldset><legend>Widths (mm)</legend><div class="vec" id="widths"></div></fieldset>
+          <fieldset style="margin-bottom:0"><legend>Heights (mm)</legend><div class="vec" id="heights"></div></fieldset>
+        </fieldset>
         <fieldset><legend>Powers (W)</legend><div class="vec" id="powers"></div></fieldset>
         <fieldset><legend>Connections (number of data wires)</legend>
           <div class="mx" id="conn"></div>
@@ -124,22 +137,22 @@
             </select>
           </div>
           <div class="row">
-            <label for="boobj">BO objective</label>
+            <label for="boobj">Objective</label>
             <select id="boobj">
-              <option value="temperature" selected>Minimize temperature</option>
-              <option value="area_constrained">Minimize area (temperature ≤ max temp)</option>
+              <option value="temperature">Minimize temperature</option>
+              <option value="area_constrained" selected>Minimize area (temperature ≤ max temp)</option>
             </select>
             <!-- <span class="hint" style="margin:0">constrained BO shrinks the interposer while staying under the temperature limit</span> -->
           </div>
           <div class="row">
-            <label for="iters">BO iterations</label>
+            <label for="iters">Number of Iterations</label>
             <input id="iters" type="number" min="1" max="200" value="50">
             <span class="hint" style="margin:0">each iteration runs a thermal simulation</span>
           </div>
           <div class="row">
             <label for="ninit">Random initial samples</label>
             <input id="ninit" type="number" min="2" max="30" value="20">
-            <span class="hint" style="margin:0">random placements evaluated before BO starts</span>
+            <span class="hint" style="margin:0">random placements evaluated before optimization starts</span>
           </div>
           <div class="row">
             <label for="apikey">Access key</label>
@@ -193,7 +206,7 @@
             <tbody id="geoBody"></tbody>
           </table>
           <table>
-            <thead><tr><th>Data rate</th><th>Longest link</th><th>Link gap</th><th>SI yield</th></tr></thead>
+            <thead><tr><th>Data rate</th><th>Longest Interface</th><th>Reach</th><th>SI yield</th></tr></thead>
             <tbody id="reqBody"></tbody>
           </table>
         </div>
@@ -319,6 +332,7 @@ function payload() {
   const n = Math.max(1, Math.min(10, parseInt($('#count').value) || 1));
   const cut = a => a.slice(0, n);
   return { count: n, maxtemp: parseFloat($('#maxtemp').value) || 100,
+           yield_target: parseFloat($('#yield').value) || 95,
            names: cut(state.names), widths: cut(state.widths), heights: cut(state.heights),
            powers: cut(state.powers), conn: state.conn, speed: state.speed };
 }
@@ -387,7 +401,7 @@ async function renderBo(b, jobId) {
   if (b.files.thermal) {
     // Caption with the optimizer's max temperature, not the grid-cell peak of the map.
     const maxT = Number.isFinite(b.best_temp) ? ` (max temp ${b.best_temp} °C)` : '';
-    await addFigure(jobId, 'Thermal map, chip layer' + maxT, b.files.thermal);
+    await addFigure(jobId, 'Temperature map in chip layer' + maxT, b.files.thermal);
   } else if (b.thermal_error) {
     addSummary('Note: the thermal map could not be drawn (' + b.thermal_error + ').', true);
   }
@@ -407,11 +421,10 @@ function renderReach(r) {
   const notes = [];
   if (r.source === 'stage1') {
     notes.push(`Yield-aware search at ${r.max_temp} °C: at least ${r.yield_target_pct}% SI yield ` +
-               `under ${r.sigma_pct}% process variation, configurations ` +
-               (r.configs || []).map(c => String(c).toUpperCase()).join(', ') + '. ' +
+               `under ${r.sigma_pct}% process variation. ` +
                '— means no sampled design met the target.');
-    if ((r.skipped_configs || []).length)
-      notes.push('Configuration ' + r.skipped_configs.join(', ') + ' has no trained model and was skipped.');
+    // if ((r.skipped_configs || []).length)
+    //   notes.push('Configuration ' + r.skipped_configs.join(', ') + ' has no trained model and was skipped.');
   } else {
     notes.push(`Fixed reach table at ${r.max_temp} °C (job run before the yield-aware search was added).`);
   }
@@ -420,8 +433,10 @@ function renderReach(r) {
 
 // Stage 3: the minimum cost-per-good interconnect for the final BO placement. `s` is the
 // job's stage3 record, or null for jobs that ran before stage 3 existed.
-const GEOMETRY_LABELS = { CH_um: 'Conductor height (CH)', DT_um: 'Dielectric thickness (DT)',
-                          W_um: 'Line width (W)', LSW_um: 'Shield width (LSW)' };
+// Trusted HTML (fixed strings, for the subscripts); keys not listed here are escaped.
+const GEOMETRY_LABELS = { CH_um: 'Conductor height (C<sub>H</sub>)', DT_um: 'Dielectric thickness (D<sub>T</sub>)',
+                          W_um: 'Line width (W)', LSW_um: 'Shield width (L<sub>SW</sub>)',
+                          Spacing_um: 'Spacing (S)' };
 async function renderStage3(s, jobId) {
   const say = (text, warn) => {
     const d = document.createElement('div');
@@ -444,7 +459,7 @@ async function renderStage3(s, jobId) {
           `${s.joint_yield_pct}%, relative cost ${s.relative_cost}, cost per good ${s.cost_per_good} ` +
           `(${s.cost_scenario} cost scenario, configurations ${cfgs}).`);
       $('#geoBody').innerHTML = Object.entries(s.geometry || {}).map(([k, v]) =>
-        `<tr><td>${esc(GEOMETRY_LABELS[k] || k)}</td><td>${num(v, 2, ' µm')}</td></tr>`).join('');
+        `<tr><td>${Object.hasOwn(GEOMETRY_LABELS, k) ? GEOMETRY_LABELS[k] : esc(k)}</td><td>${num(v, 2, ' µm')}</td></tr>`).join('');
     }
     $('#reqBody').innerHTML = (s.requirements || []).map(r => {
       const floored = Number(r.length_mm) > Number(r.gap_mm) + 1e-9;
@@ -559,6 +574,7 @@ function applyInputs(rec) {
     const mat = m => Array.isArray(m) ? m.slice(0, 10).map(r => nums(r)) : [];
     $('#count').value = Math.max(1, Math.min(10, Number(inp.count) || 1));
     $('#maxtemp').value = Number(inp.maxtemp) || 100;
+    $('#yield').value = Number(inp.yield_target) || 95;   // jobs from before the field existed ran at 95
     freshState();
     state.names = strs(inp.names);
     for (const k of VECS) state[k] = nums(inp[k]);
@@ -756,6 +772,7 @@ resetBtn.onclick = () => {
   $('#iftype').selectedIndex = 1;
   document.querySelectorAll('#configs input').forEach(c => c.checked = true);
   $('#maxtemp').value = 100;
+  $('#yield').value = 95;
   freshState();
   renderForm();
   runBtn.disabled = false;
