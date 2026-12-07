@@ -76,10 +76,6 @@
       <h2>Input Configuration</h2>
       <form id="form" onsubmit="return false">
         <div class="row">
-          <label for="count">Chiplet count</label>
-          <input id="count" type="number" min="1" max="10" value="8">
-        </div>
-        <div class="row">
           <label for="iftype">Interface type</label>
           <select id="iftype">
             <option>UCIe x16</option>
@@ -114,6 +110,10 @@
           <label for="yield">Yield target (%)</label>
           <input id="yield" type="number" value="95" min="85" max="100">
           <span class="hint" style="margin:0">85–100 %</span>
+        </div>
+        <div class="row">
+          <label for="count">Chiplet count</label>
+          <input id="count" type="number" min="1" max="10" value="8">
         </div>
         <fieldset><legend>Chiplet names</legend><div class="vec" id="names"></div></fieldset>
         <fieldset><legend>Chiplet dimensions</legend>
@@ -396,7 +396,7 @@ async function renderBo(b, jobId) {
   }
   if (b.milp_warm_start_error)
     addSummary('Note: MILP warm start failed (' + b.milp_warm_start_error + '); a random start was used.', true);
-  await addFigure(jobId, constrained ? 'Constrained BO placement (min area)' : 'BO placement (min temperature)',
+  await addFigure(jobId, constrained ? 'Area Minimized Temperature Constrained Placement' : 'Temperature Optimized Placement',
                   b.files.placement);
   if (b.files.thermal) {
     // Caption with the optimizer's max temperature, not the grid-cell peak of the map.
@@ -405,7 +405,7 @@ async function renderBo(b, jobId) {
   } else if (b.thermal_error) {
     addSummary('Note: the thermal map could not be drawn (' + b.thermal_error + ').', true);
   }
-  await addFigure(jobId, constrained ? 'Constrained BO convergence' : 'BO convergence', b.files.convergence);
+  await addFigure(jobId, constrained ? 'Optimization Convergence' : 'BO convergence', b.files.convergence);
 }
 
 // Stage 1 table: one row per data rate. Jobs from before stage 1 was integrated only have
