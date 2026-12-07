@@ -378,6 +378,21 @@ async function renderMilp(m, jobId) {
   if (m.error) return addSummary('MILP: ' + m.error, true);
   addSummary(`MILP: bounding box ${m.bbox[0]} × ${m.bbox[1]} mm (area ${m.area} mm²), solved in ${m.seconds} s`);
   await addFigure(jobId, 'MILP placement (min half-perimeter)', m.files.placement);
+  if (Number.isFinite(m.best_temp)) {
+    addSummary(`MILP thermal simulation: max temperature ${m.best_temp} °C with ${m.spacing_used} mm ` +
+      `die spacing, interposer ${m.thermal_bbox[0]} × ${m.thermal_bbox[1]} mm`);
+    if (m.spacing_used < m.spacing_requested)
+      addSummary(`Note: the links could not keep their overlap at ${m.spacing_requested} mm spacing; ` +
+        `the thermal simulation used ${m.spacing_used} mm.`, true);
+    if (m.links_ok === false)
+      addSummary('Note: a link overlap is not met in the layout used for the thermal simulation.', true);
+  }
+  if (m.files.thermal) {
+    const maxT = Number.isFinite(m.best_temp) ? ` (max temp ${m.best_temp} °C)` : '';
+    await addFigure(jobId, 'MILP temperature map in chip layer' + maxT, m.files.thermal);
+  } else if (m.thermal_error) {
+    addSummary('Note: the MILP thermal map could not be drawn (' + m.thermal_error + ').', true);
+  }
 }
 
 async function renderBo(b, jobId) {
