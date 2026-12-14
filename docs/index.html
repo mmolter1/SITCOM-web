@@ -134,7 +134,6 @@
             <select id="method">
               <option value="both" selected>MILP + Bayesian optimization</option>
               <option value="milp">MILP only (fast)</option>
-              <option value="bo">Bayesian optimization only</option>
             </select>
           </div>
           <div class="row">
@@ -597,7 +596,7 @@ function applyInputs(rec) {
     for (const k of MATS) state[k] = mat(inp[k]);
     renderForm();
   }
-  if (['both', 'milp', 'bo'].includes(rec.method)) $('#method').value = rec.method;
+  if (['both', 'milp'].includes(rec.method)) $('#method').value = rec.method;
   if (['temperature', 'area_constrained'].includes(rec.bo_objective)) $('#boobj').value = rec.bo_objective;
   if (Number.isFinite(rec.iters)) $('#iters').value = rec.iters;
   if (Number.isFinite(rec.n_init)) $('#ninit').value = rec.n_init;
