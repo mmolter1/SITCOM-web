@@ -156,7 +156,7 @@ function renderReqs(reqs) {
   $('#reqs').innerHTML = RATES.map(r =>
     `<tr data-rate="${r}"${reqs[r].on ? '' : ' class="off"'}>` +
     `<td><input type="checkbox" data-on="${r}"${reqs[r].on ? ' checked' : ''}></td>` +
-    `<td>${r} Gbps</td>` +
+    `<td>${r} GT/s</td>` +
     `<td><input type="number" data-len="${r}" min="1" max="10" step="any" value="${esc(reqs[r].len)}"></td></tr>`).join('');
 }
 $('#reqs').addEventListener('change', e => {
@@ -251,11 +251,11 @@ async function renderStage3(s, jobId) {
         `<tr><td>${Object.hasOwn(GEOMETRY_LABELS, k) ? GEOMETRY_LABELS[k] : esc(k)}</td><td>${num(v, 2, ' µm')}</td></tr>`).join('');
     }
     $('#reqBody').innerHTML = (s.requirements || []).map(r =>
-      `<tr><td>${esc(r.rate_gbps)} Gbps</td><td>${num(r.length_mm, 2, ' mm')}</td>` +
+      `<tr><td>${esc(r.rate_gbps)} GT/s</td><td>${num(r.length_mm, 2, ' mm')}</td>` +
       `<td>${num(r.yield_pct, 1, '%')}</td></tr>`).join('');
     $('#s3tables').hidden = false;
     for (const r of (s.requirements || []))
-      if (r.plot) await addFigure(jobId, `Loss and crosstalk, ${r.rate_gbps} Gbps at ${Number(r.length_mm).toFixed(2)} mm`, r.plot);
+      if (r.plot) await addFigure(jobId, `Loss and crosstalk, ${r.rate_gbps} GT/s at ${Number(r.length_mm).toFixed(2)} mm`, r.plot);
   }
   $('#s3').querySelector('.out').hidden = false;
 }

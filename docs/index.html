@@ -124,7 +124,7 @@
         <fieldset><legend>Connections (number of data wires)</legend>
           <div class="mx" id="conn"></div>
         </fieldset>
-        <fieldset><legend>UCIe interface speed (Gbps)</legend>
+        <fieldset><legend>UCIe interface speed (GT/s)</legend>
           <div class="mx" id="speed"></div>
           <!-- <p class="hint">Allowable range 1-32 Gbps</p> -->
         </fieldset>
@@ -431,7 +431,7 @@ function renderReach(r) {
   const rows = Array.isArray(r.rates) ? r.rates
     : ['8', '16', '24'].map(k => ({ rate_gbps: k, reach_mm: (r.reach_mm || {})[k] }));
   $('#reachBody').innerHTML = rows.map(x =>
-    `<tr><td>${esc(x.rate_gbps)} Gbps</td><td>${fmt(x.reach_mm, 1, ' mm')}</td>` +
+    `<tr><td>${esc(x.rate_gbps)} GT/s</td><td>${fmt(x.reach_mm, 1, ' mm')}</td>` +
     `<td>${x.config ? esc(String(x.config).toUpperCase()) : '—'}</td><td>${fmt(x.yield_pct, 1, '%')}</td></tr>`).join('');
   const notes = [];
   if (r.source === 'stage1') {
@@ -478,13 +478,13 @@ async function renderStage3(s, jobId) {
     }
     $('#reqBody').innerHTML = (s.requirements || []).map(r => {
       const floored = Number(r.length_mm) > Number(r.gap_mm) + 1e-9;
-      return `<tr><td>${esc(r.rate_gbps)} Gbps</td><td>${esc(r.link || '')}</td>` +
+      return `<tr><td>${esc(r.rate_gbps)} GT/s</td><td>${esc(r.link || '')}</td>` +
              `<td>${num(r.gap_mm, 2, ' mm')}${floored ? ` → ${num(r.length_mm, 2, ' mm')} (model minimum)` : ''}</td>` +
              `<td>${num(r.yield_pct, 1, '%')}</td></tr>`;
     }).join('');
     $('#s3tables').hidden = false;
     for (const r of (s.requirements || []))
-      if (r.plot) await addFigure(jobId, `Loss and crosstalk, ${r.rate_gbps} Gbps at ${Number(r.length_mm).toFixed(2)} mm`,
+      if (r.plot) await addFigure(jobId, `Loss and crosstalk, ${r.rate_gbps} GT/s at ${Number(r.length_mm).toFixed(2)} mm`,
                                   r.plot, '#s3plots');
   }
   $('#s3').querySelector('.out').hidden = false;
